@@ -1,9 +1,5 @@
-use jni::objects::{JObject, JString, JValue, JValueGen, JValueOwned};
-use jni::sys::{jint, jobject, jstring, jvalue};
+use jni::objects::JObject;
 use jni::{JNIEnv, sys};
-
-use jni::signature::{Primitive, ReturnType};
-use jni::strings::JNIString;
 use std::{thread, time};
 
 pub fn ensure_permissions(env_ptr: *mut sys::JNIEnv) {

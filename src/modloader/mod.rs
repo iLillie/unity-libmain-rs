@@ -1,19 +1,28 @@
-use crate::{SL2_HANDLE, lib_loading, unity_jni};
+use crate::{SL2_HANDLE, unity_jni};
 use jni::sys;
 use libloading::os::unix::{Library, RTLD_GLOBAL, RTLD_LAZY};
-use std::ffi::{CStr, CString, c_void, c_char};
+use std::ffi::{CString, c_char, c_void};
 use std::{fs, mem};
 
 pub fn preload(env_ptr: *mut sys::JNIEnv) {
     unity_jni::permission::ensure_permissions(env_ptr);
 
-    fs::copy("/storage/emulated/0/ModData/com.beatgames.beatsaber/Modloader/libsl2.so", "/data/user/0/com.beatgames.beatsaber/files/libsl2.so").unwrap();  // Copy foo.txt to bar.txt
+    fs::copy(
+        "/storage/emulated/0/ModData/com.beatgames.beatsaber/Modloader/libsl2.so",
+        "/data/user/0/com.beatgames.beatsaber/files/libsl2.so",
+    )
+    .unwrap(); // Copy foo.txt to bar.txt
 
-    unsafe { SL2_HANDLE = Library::open(Some("/data/user/0/com.beatgames.beatsaber/files/libsl2.so"), RTLD_LAZY | RTLD_GLOBAL).unwrap().into_raw(); };
+    unsafe {
+        SL2_HANDLE = Library::open(
+            Some("/data/user/0/com.beatgames.beatsaber/files/libsl2.so"),
+            RTLD_LAZY | RTLD_GLOBAL,
+        )
+        .unwrap()
+        .into_raw();
+    };
 
     let handle = unsafe { Library::from_raw(SL2_HANDLE) };
-
-
 
     let modloader_preload: libloading::os::unix::Symbol<
         extern "C" fn(
@@ -46,7 +55,6 @@ pub fn preload(env_ptr: *mut sys::JNIEnv) {
         CString::new("/storage/emulated/0/Android/data/com.beatgames.beatsaber/files").unwrap();
     let external_dir_str = external_dir.as_ptr();
     mem::forget(external_dir);
-
 
     handle.into_raw();
     modloader_preload(
