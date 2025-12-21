@@ -17,7 +17,7 @@ unsafe fn load_lib(native_dir: &str, file: &str) -> Result<Library, libloading::
 }
 
 #[unsafe(no_mangle)]
-extern "C" fn load(env: JNIEnv, _object: JObject, native_library_dir: JString) {
+extern "C" fn load(env: JNIEnv, _object: JObject, native_library_dir: JString) -> bool {
     let java_str = unsafe { env.get_string_unchecked(&native_library_dir) };
     let file_path = java_str.unwrap().to_string_lossy().to_string();
     let jvm = env.get_java_vm().unwrap();
@@ -38,24 +38,28 @@ extern "C" fn load(env: JNIEnv, _object: JObject, native_library_dir: JString) {
         func(java_ptr, 0);
         IL2CPP_HANDLE = il2cpp.into_raw();
     }
+
+    true
 }
 
 #[unsafe(no_mangle)]
-extern "C" fn unload(env: JNIEnv, _object: JObject) {
+extern "C" fn unload(env: JNIEnv, _object: JObject) -> bool {
     let jvm = env.get_java_vm().unwrap();
     let java_ptr = jvm.get_java_vm_pointer();
 
     unsafe {
         let handle = Library::from_raw(UNITY_HANDLE);
-        let func: libloading::os::unix::Symbol<extern "C" fn(jvm: *mut sys::JavaVM) -> i32> =
+        let func: libloading::os::unix::Symbol<extern "C" fn(jvm: *mut sys::JavaVM, _reserved: i64) -> i32> =
             handle.get(b"JNI_OnUnload").unwrap();
-        func(java_ptr);
+        func(java_ptr, 0);
 
         let handle = Library::from_raw(IL2CPP_HANDLE);
-        let func: libloading::os::unix::Symbol<extern "C" fn(jvm: *mut sys::JavaVM) -> i32> =
+        let func: libloading::os::unix::Symbol<extern "C" fn(jvm: *mut sys::JavaVM, _reserved: i64) -> i32> =
             handle.get(b"JNI_OnUnload").unwrap();
-        func(java_ptr);
+        func(java_ptr, 0);
     }
+
+    true
 }
 
 fn register_native_loader_methods(mut env: AttachGuard) -> Result<i32, Error> {
