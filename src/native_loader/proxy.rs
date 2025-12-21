@@ -1,72 +1,45 @@
+use crate::native_loader::lib_handle;
 use jni::objects::{JObject, JString};
-use jni::{JNIEnv, sys};
+use jni::{JNIEnv};
 use libloading::os::unix::Library;
 use std::ffi::c_void;
 
-static mut UNITY_HANDLE: *mut c_void = std::ptr::null_mut();
+pub static mut UNITY_HANDLE: *mut c_void = std::ptr::null_mut();
 static mut IL2CPP_HANDLE: *mut c_void = std::ptr::null_mut();
 
-unsafe fn load_lib(native_dir: &str, file: &str) -> Result<Library, libloading::Error> {
-    unsafe {
-        match Library::new(format!("{}/{}", native_dir, file)) {
-            Ok(lib) => Ok(lib),
-            Err(_) => Library::new(file),
-        }
-    }
-}
+const JNI_LOAD: &str = "JNI_OnLoad";
+const JNI_UNLOAD: &str = "JNI_OnUnload";
+
+const UNITY_FILE: &str = "libunity.so";
+const IL2CPP_FILE: &str = "libil2cpp.so";
 
 #[unsafe(no_mangle)]
 pub(crate) extern "C" fn load(env: JNIEnv, _object: JObject, native_library_dir: JString) -> bool {
-    let java_str = unsafe { env.get_string_unchecked(&native_library_dir) };
-    let file_path = java_str.unwrap().to_string_lossy().to_string();
-    let env_ptr = env.get_raw();
+    let jvm_ptr = env.get_java_vm().unwrap().get_java_vm_pointer();
+    let java_string_unchecked = unsafe { env.get_string_unchecked(&native_library_dir).unwrap() };
+    let file_path = java_string_unchecked.to_str().unwrap();
 
     unsafe {
-        UNITY_HANDLE = load_lib(file_path.as_str(), "libunity.so")
-            .unwrap()
-            .into_raw();
-        IL2CPP_HANDLE = load_lib(file_path.as_str(), "libil2cpp.so")
-            .unwrap()
-            .into_raw();
+        IL2CPP_HANDLE = lib_handle::load_raw(file_path, IL2CPP_FILE).unwrap();
+        UNITY_HANDLE = lib_handle::load_raw(file_path, UNITY_FILE).unwrap();
 
-        call_from_raw_handle(UNITY_HANDLE, env_ptr, "JNI_OnLoad");
-        call_from_raw_handle(IL2CPP_HANDLE, env_ptr, "JNI_OnLoad");
+        lib_handle::call_raw(UNITY_HANDLE, jvm_ptr, JNI_LOAD);
+        lib_handle::call_raw(IL2CPP_HANDLE, jvm_ptr, JNI_LOAD);
     }
 
     true
 }
 
-unsafe fn call_from_raw_handle(handle: *mut c_void, env_ptr: *mut sys::JNIEnv, name: &str) {
-    unsafe {
-        let env = JNIEnv::from_raw(env_ptr).unwrap();
-        let handle = Library::from_raw(handle);
-        let jvm_ptr = env.get_java_vm().unwrap().get_java_vm_pointer();
-
-        let func: libloading::os::unix::Symbol<
-            extern "C" fn(jvm: *mut sys::JavaVM, _reserved: i64) -> i32,
-        > = handle.get(name).unwrap();
-
-        func(jvm_ptr, 0);
-
-        // Make sure it does not drop!
-        handle.into_raw();
-    }
-}
-
 #[unsafe(no_mangle)]
 pub(crate) extern "C" fn unload(env: JNIEnv, _object: JObject) -> bool {
-    let env_ptr = env.get_raw();
+    let jvm_ptr = env.get_java_vm().unwrap().get_java_vm_pointer();
 
     unsafe {
-        call_from_raw_handle(UNITY_HANDLE, env_ptr, "JNI_OnUnload");
-        call_from_raw_handle(IL2CPP_HANDLE, env_ptr, "JNI_OnUnload");
+        lib_handle::call_raw(UNITY_HANDLE, jvm_ptr, JNI_UNLOAD);
+        lib_handle::call_raw(IL2CPP_HANDLE, jvm_ptr, JNI_UNLOAD);
 
-        Library::from_raw(UNITY_HANDLE)
-            .close()
-            .expect("TODO: panic message");
-        Library::from_raw(IL2CPP_HANDLE)
-            .close()
-            .expect("TODO: panic message");
+        Library::from_raw(UNITY_HANDLE).close().unwrap();
+        Library::from_raw(IL2CPP_HANDLE).close().unwrap();
     }
 
     true
